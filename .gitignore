@@ -1,0 +1,7 @@
+# Database exports can contain real data. Only schema.sql is allowed.
+*.sql
+!schema.sql
+
+# Windows and editor files
+Thumbs.db
+.vscode/

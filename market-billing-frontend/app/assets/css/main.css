@@ -1,0 +1,69 @@
+:root {
+  --color-primary: #2d6a2d;
+  --color-accent: #c8a020;
+  --color-danger: #dc2626;
+  --color-bg: #f9fafb;
+  --color-text: #1f2937;
+}
+
+html,
+body {
+  margin: 0;
+}
+
+body {
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: 'Inter', sans-serif;
+}
+
+/* Show/hide helpers */
+.mobile-only {
+  display: none !important;
+}
+
+/* ---------- Phones and small tablets ---------- */
+@media (max-width: 768px) {
+  .desktop-only { display: none !important; }
+  .mobile-only  { display: block !important; }
+  .hide-mobile  { display: none !important; }
+
+  /* Rows of stat cards stack */
+  [style*="grid-template-columns: repeat(4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  [style*="grid-template-columns: repeat(3"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  /* Wide tables scroll sideways inside their card instead of squeezing */
+  main table {
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Pop-up forms fit the screen */
+  [style*="inset: 0"] {
+    padding: 12px !important;
+  }
+  [style*="inset: 0"] > div {
+    width: 100% !important;
+    max-width: 520px;
+  }
+
+  /* Page headers and filter bars wrap instead of overflowing */
+  main [style*="justify-content: space-between"] {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  /* 16px text stops iPhones from zooming in when you tap a field */
+  main input,
+  main select,
+  main textarea {
+    min-width: 0;
+    font-size: 16px !important;
+  }
+}
