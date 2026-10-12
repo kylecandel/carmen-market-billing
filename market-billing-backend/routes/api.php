@@ -15,6 +15,7 @@ use App\Http\Controllers\TenantPortalController;
 use App\Http\Controllers\MarketSectionController;
 use App\Http\Controllers\PenaltyController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\OnlinePaymentController;
 use App\Models\Billing;
 
 // Public: max 10 login attempts per minute
@@ -58,6 +59,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('role:Admin,Treasurer')->group(function () {
         Route::apiResource('billings', BillingController::class)->only(['index', 'show']);
         Route::apiResource('payments', PaymentController::class);
+        Route::post('payments/sync-online', [OnlinePaymentController::class, 'syncAll']);
         Route::get('reports/summary', [ReportController::class, 'summary']);
         Route::get('penalties', [PenaltyController::class, 'index']);
         Route::get('receipts/{paymentId}', [ReceiptController::class, 'generate']);
@@ -69,10 +71,12 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // Tenant only: always scoped to the logged-in tenant
-    Route::middleware('role:Tenant')->prefix('my')->group(function () {
+        Route::middleware('role:Tenant')->prefix('my')->group(function () {
         Route::get('billings', [TenantPortalController::class, 'billings']);
         Route::get('payments', [TenantPortalController::class, 'payments']);
         Route::post('payments', [TenantPortalController::class, 'submitPayment']);
         Route::get('receipts/{paymentId}', [TenantPortalController::class, 'receipt']);
+        Route::post('checkout', [OnlinePaymentController::class, 'start']);
+        Route::post('checkout/confirm', [OnlinePaymentController::class, 'confirmMine']);
     });
 });

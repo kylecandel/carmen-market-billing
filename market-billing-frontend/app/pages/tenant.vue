@@ -160,9 +160,17 @@
             <p style="font-size: 34px; font-weight: 700; color: #2d6a2d; margin: 0;">₱{{ Number(selectedBilling?.total_due).toLocaleString() }}</p>
             <p v-if="selectedBilling?.penalty_amount > 0" style="font-size: 11px; color: #dc2626; margin: 4px 0 0 0;">Includes ₱{{ Number(selectedBilling?.penalty_amount).toLocaleString() }} penalty</p>
           </div>
-          <div style="display: flex; flex-direction: column; gap: 12px;">
-            <button @click="selectMethod('GCash')" style="padding: 16px; border-radius: 10px; border: 2px solid #1d4ed8; background: #eff6ff; color: #1d4ed8; font-weight: 700; cursor: pointer; font-size: 15px;">📱 Pay with GCash</button>
-            <button @click="selectMethod('Maya')" style="padding: 16px; border-radius: 10px; border: 2px solid #7e22ce; background: #fdf4ff; color: #7e22ce; font-weight: 700; cursor: pointer; font-size: 15px;">💜 Pay with Maya</button>
+          <!-- Online payment through PayMongo: confirmed automatically -->
+          <button @click="startOnlineCheckout" :disabled="redirecting" style="width: 100%; padding: 16px; border-radius: 10px; border: none; background: #2d6a2d; color: white; font-weight: 700; cursor: pointer; font-size: 15px;">
+            {{ redirecting ? 'Opening secure checkout...' : '💳 Pay Online with GCash or Maya' }}
+          </button>
+          <p style="font-size: 11px; color: #6b7280; text-align: center; margin: 6px 0 18px 0;">Confirmed instantly. Your receipt is ready right after paying.</p>
+
+          <!-- Manual backup: send money yourself, then submit the reference number -->
+          <p style="font-size: 12px; color: #9ca3af; text-align: center; margin: 0 0 10px 0;">Or send money yourself and submit the reference number:</p>
+          <div style="display: flex; gap: 10px;">
+            <button @click="selectMethod('GCash')" style="flex: 1; padding: 12px; border-radius: 10px; border: 2px solid #1d4ed8; background: #eff6ff; color: #1d4ed8; font-weight: 600; cursor: pointer; font-size: 13px;">📱 GCash</button>
+            <button @click="selectMethod('Maya')" style="flex: 1; padding: 12px; border-radius: 10px; border: 2px solid #7e22ce; background: #fdf4ff; color: #7e22ce; font-weight: 600; cursor: pointer; font-size: 13px;">💜 Maya</button>
           </div>
           <button @click="closePayModal" style="width: 100%; margin-top: 16px; background: #f3f4f6; color: #374151; border: none; padding: 12px; border-radius: 8px; cursor: pointer; font-size: 14px;">Cancel</button>
         </div>
@@ -231,6 +239,46 @@ const paymentMethod = ref('')
 const referenceNumber = ref('')
 const submitting = ref(false)
 const receipt = ref(null)
+
+// ---------- Online payment (PayMongo) ----------
+const route = useRoute()
+const router = useRouter()
+const redirecting = ref(false)
+
+// Sends the tenant to PayMongo's secure checkout page
+const startOnlineCheckout = async () => {
+  redirecting.value = true
+  const data = await apiSend(`${API}/my/checkout`, 'POST', { billing_id: selectedBilling.value.billing_id })
+  if (!data) {
+    redirecting.value = false
+    refresh() // the bill may have been paid already
+    return
+  }
+  window.location.href = data.checkout_url
+}
+
+// Runs when PayMongo sends the tenant back to this page
+const handleCheckoutReturn = async () => {
+  const result = route.query.checkout
+  if (!result) return
+
+  // Clean the address bar so refreshing the page doesn't repeat this
+  router.replace('/tenant')
+
+  if (result === 'cancelled') {
+    alert('Payment cancelled. You were not charged.')
+    return
+  }
+
+  const data = await apiSend(`${API}/my/checkout/confirm`, 'POST')
+  await refresh()
+
+  if (data?.recorded > 0) {
+    alert('Payment received! Your receipt is now available under My Payments.')
+  } else if (data) {
+    alert("We haven't received confirmation from PayMongo yet. Please check again in a few minutes.")
+  }
+}
 
 // GCash/Maya account details from Settings
 const paymentInfo = ref({})
@@ -326,10 +374,11 @@ const viewReceipt = async (p) => {
   if (data) receipt.value = data
 }
 
-onMounted(() => {
+onMounted(async () => {
   const user = JSON.parse(localStorage.getItem('user') || '{}')
   username.value = user.username || ''
-  refresh()
   fetchPaymentInfo()
+  await refresh()
+  handleCheckoutReturn()
 })
 </script>

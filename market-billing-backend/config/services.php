@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+        'paymongo' => [
+        'secret_key' => env('PAYMONGO_SECRET_KEY'),
+        'methods'    => array_values(array_filter(array_map('trim', explode(',', env('PAYMONGO_METHODS', 'gcash,paymaya'))))),
+        'return_url' => env('FRONTEND_URL', 'http://localhost:3000'),
+    ],
 ];

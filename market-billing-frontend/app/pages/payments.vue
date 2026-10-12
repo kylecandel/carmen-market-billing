@@ -3,7 +3,12 @@
     <!-- Header -->
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
       <h3 style="font-size: 18px; font-weight: 600; color: #1f2937; margin: 0;">Payment Management</h3>
-      <button @click="openAddModal" style="background: #2d6a2d; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-size: 13px;">+ Record Payment</button>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <button @click="syncOnline" :disabled="syncing" style="background: #3b82f6; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-size: 13px;">
+          {{ syncing ? 'Checking...' : '🔄 Check Online Payments' }}
+        </button>
+        <button @click="openAddModal" style="background: #2d6a2d; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-size: 13px;">+ Record Payment</button>
+      </div>
     </div>
 
     <!-- Search and Filters -->
@@ -65,6 +70,7 @@
             <td style="padding: 12px 16px;">
               <span :style="statusStyle(p.status)">{{ p.status }}</span>
               <div v-if="p.processed_by_name" style="font-size: 11px; color: #9ca3af; margin-top: 2px;">by {{ p.processed_by_name }}</div>
+              <div v-else-if="String(p.reference_number || '').startsWith('pay_')" style="font-size: 11px; color: #9ca3af; margin-top: 2px;">via PayMongo</div>
             </td>
             <td style="padding: 12px 16px;">
               <div style="display: flex; gap: 8px;">
@@ -344,6 +350,17 @@ const deletePayment = async (p) => {
   if (!confirm(`Delete this ₱${Number(p.amount_paid).toLocaleString()} payment from ${p.tenant_name}?`)) return
   const data = await apiSend(`${API}/payments/${p.payment_id}`, 'DELETE')
   if (!data) return
+  refresh()
+}
+
+// Asks PayMongo about checkouts that were started but never confirmed
+const syncing = ref(false)
+const syncOnline = async () => {
+  syncing.value = true
+  const data = await apiSend(`${API}/payments/sync-online`, 'POST')
+  syncing.value = false
+  if (!data) return
+  alert(data.message)
   refresh()
 }
 
