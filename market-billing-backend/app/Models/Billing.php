@@ -60,6 +60,13 @@ class Billing extends Model
     // rate from Settings, and records each penalty in the penalties table.
     // Skips billings whose payment was submitted on or before the due date
     // and is still waiting for verification.
+    // Everything the system does on its own: this month's bills, then the overdue check
+    public static function runAutomation(): void
+    {
+        \App\Services\MonthlyBillingGenerator::ensureCurrentMonth();
+        static::markOverdue();
+    }
+
     public static function markOverdue(): int
     {
         $rate = max(0, min(100, (float) Setting::read('penalty_rate'))) / 100;

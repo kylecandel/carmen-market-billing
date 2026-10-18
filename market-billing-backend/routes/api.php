@@ -56,11 +56,12 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // Admin and Treasurer
-    Route::middleware('role:Admin,Treasurer')->group(function () {
+        Route::middleware('role:Admin,Treasurer')->group(function () {
         Route::apiResource('billings', BillingController::class)->only(['index', 'show']);
         Route::apiResource('payments', PaymentController::class);
         Route::post('payments/sync-online', [OnlinePaymentController::class, 'syncAll']);
         Route::get('reports/summary', [ReportController::class, 'summary']);
+        Route::get('reports', [ReportController::class, 'range']);
         Route::get('penalties', [PenaltyController::class, 'index']);
         Route::get('receipts/{paymentId}', [ReceiptController::class, 'generate']);
 

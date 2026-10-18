@@ -11,7 +11,7 @@ class PenaltyController extends Controller
     // GET /api/penalties: Admin and Treasurer. The late payment tracker.
     public function index()
     {
-        Billing::markOverdue();
+        Billing::runAutomation();
 
         $today = Carbon::today();
 

@@ -22,8 +22,8 @@ body {
   display: none !important;
 }
 
-/* ---------- Phones and small tablets ---------- */
-@media (max-width: 768px) {
+/* ---------- Phones and small tablets (screens only, never printing) ---------- */
+@media screen and (max-width: 768px) {
   .desktop-only { display: none !important; }
   .mobile-only  { display: block !important; }
   .hide-mobile  { display: none !important; }
@@ -65,5 +65,42 @@ body {
   main textarea {
     min-width: 0;
     font-size: 16px !important;
+  }
+}
+
+/* ---------- Printing ---------- */
+@page {
+  margin: 12mm;
+}
+
+@media print {
+  body {
+    background: white !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Hide the app around the page: sidebar, header, buttons, filters */
+  .sidebar,
+  .sidebar-backdrop,
+  .app-header,
+  .no-print {
+    display: none !important;
+  }
+
+  /* Let the page flow onto as many sheets as it needs */
+  .app-shell,
+  .app-body,
+  .app-main {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+
+  tr,
+  .avoid-break {
+    page-break-inside: avoid;
   }
 }

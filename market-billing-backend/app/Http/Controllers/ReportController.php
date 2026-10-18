@@ -6,12 +6,116 @@ use App\Models\Tenant;
 use App\Models\Stall;
 use App\Models\Billing;
 use App\Models\Payment;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
 
 class ReportController extends Controller
 {
+    // GET /api/reports?from=2026-10-01&to=2026-10-31: collection report for a period
+public function range(Request $request)
+{
+    $validated = $request->validate([
+        'from' => 'required|date',
+        'to'   => 'required|date|after_or_equal:from',
+    ]);
+
+    Billing::runAutomation();
+
+    $from = Carbon::parse($validated['from'])->startOfDay();
+    $to = Carbon::parse($validated['to'])->endOfDay();
+    $today = Carbon::today();
+
+    // ---------- Collections: verified payments received in the period ----------
+    $payments = Payment::with(['billing.tenant', 'billing.stall.section', 'receipt'])
+        ->where('status', 'Verified')
+        ->whereBetween('payment_date', [$from, $to])
+        ->orderBy('payment_date')
+        ->get();
+
+    $amount = fn ($p) => (float) $p->amount_paid;
+
+    $summarize = fn ($group, $label) => [
+        'label' => $label,
+        'count' => $group->count(),
+        'total' => round($group->sum($amount), 2),
+    ];
+
+    $byMethod = $payments->groupBy('payment_method')
+        ->map(fn ($group, $method) => $summarize($group, $method))
+        ->sortByDesc('total')
+        ->values();
+
+    $bySection = $payments->groupBy(fn ($p) => $p->billing?->stall?->section?->name ?? 'No section')
+        ->map(fn ($group, $section) => $summarize($group, $section))
+        ->sortByDesc('total')
+        ->values();
+
+    $register = $payments->map(fn ($p) => [
+        'payment_date'   => $p->payment_date,
+        'tenant_name'    => $p->billing?->tenant?->full_name,
+        'stall_number'   => $p->billing?->stall?->stall_number,
+        'billing_period' => $p->billing?->billing_period,
+        'payment_method' => $p->payment_method,
+        // Cash shows the OR number; online payments show their reference number
+        'reference'      => $p->payment_method === 'Cash' ? $p->receipt?->receipt_number : $p->reference_number,
+        'amount_paid'    => $amount($p),
+    ])->values();
+
+    // ---------- Billings due in the period ----------
+    $billings = Billing::with(['tenant', 'stall'])
+        ->whereBetween('due_date', [$from->toDateString(), $to->toDateString()])
+        ->orderBy('due_date')
+        ->get();
+
+    $billTotal = fn ($b) => (float) $b->amount_due + (float) $b->penalty_amount;
+
+    $paid = $billings->where('status', 'Paid');
+    $unpaid = $billings->where('status', '!=', 'Paid');
+    $overdue = $billings->where('status', 'Overdue');
+
+    $totalBilled = round($billings->sum($billTotal), 2);
+    $paidTotal = round($paid->sum($billTotal), 2);
+
+    $unpaidItems = $unpaid->map(fn ($b) => [
+        'tenant_name'    => $b->tenant?->full_name,
+        'stall_number'   => $b->stall?->stall_number,
+        'billing_period' => $b->billing_period,
+        'due_date'       => $b->due_date,
+        'days_late'      => $b->status === 'Overdue' ? Billing::daysLate($b->due_date, $today) : 0,
+        'amount_due'     => (float) $b->amount_due,
+        'penalty_amount' => (float) $b->penalty_amount,
+        'balance'        => $billTotal($b),
+        'status'         => $b->status,
+    ])->values();
+
+    return response()->json([
+        'from' => $from->toDateString(),
+        'to'   => $to->toDateString(),
+        'collections' => [
+            'total'      => round($payments->sum($amount), 2),
+            'count'      => $payments->count(),
+            'by_method'  => $byMethod,
+            'by_section' => $bySection,
+            'register'   => $register,
+        ],
+        'billings' => [
+            'count'           => $billings->count(),
+            'total_billed'    => $totalBilled,
+            'paid_count'      => $paid->count(),
+            'paid_total'      => $paidTotal,
+            'unpaid_count'    => $unpaid->count(),
+            'unpaid_total'    => round($unpaid->sum($billTotal), 2),
+            'overdue_count'   => $overdue->count(),
+            'overdue_total'   => round($overdue->sum($billTotal), 2),
+            // Share of the amount billed for this period that has been paid
+            'collection_rate' => $totalBilled > 0 ? round($paidTotal / $totalBilled * 100, 1) : 0,
+            'unpaid_items'    => $unpaidItems,
+        ],
+    ]);
+}
     public function summary()
     {
-        Billing::markOverdue();
+        Billing::runAutomation();
         $totalTenants    = Tenant::count();
         $totalStalls     = Stall::count();
         $vacantStalls    = Stall::where('status', 'Vacant')->count();

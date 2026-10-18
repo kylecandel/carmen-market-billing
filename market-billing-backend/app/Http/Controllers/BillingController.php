@@ -11,7 +11,7 @@ class BillingController extends Controller
 {
     public function index()
     {
-        Billing::markOverdue();
+        Billing::runAutomation();
 
         return BillingResource::collection(
             Billing::with(['tenant', 'stall'])->orderByDesc('due_date')->get()
@@ -31,7 +31,7 @@ class BillingController extends Controller
         $validated['status'] = 'Pending';
 
         $billing = Billing::create($validated);
-        Billing::markOverdue(); // in case the due date is already past
+        Billing::runAutomation(); // in case the due date is already past
 
         return new BillingResource($billing->fresh(['tenant', 'stall']));
     }

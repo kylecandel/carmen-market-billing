@@ -18,7 +18,7 @@ class TenantPortalController extends Controller
             return response()->json(['data' => []]);
         }
 
-        Billing::markOverdue();
+        Billing::runAutomation();
 
         $billings = Billing::with('stall')
             ->withExists(['payments as has_pending_payment' => fn ($q) => $q->where('status', 'Pending')])

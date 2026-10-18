@@ -21,6 +21,7 @@ class Setting extends Model
         'gcash_name'   => '',
         'maya_number'  => '',
         'maya_name'    => '',
+        'last_generated_period' => '', // e.g. "October 2026": the last month bills were generated
     ];
 
     // All settings as key => value, with defaults filled in
