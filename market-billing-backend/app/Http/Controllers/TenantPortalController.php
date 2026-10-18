@@ -6,6 +6,7 @@ use App\Models\Billing;
 use App\Models\Payment;
 use App\Models\Receipt;
 use Illuminate\Http\Request;
+use App\Models\TenantNotification;
 
 class TenantPortalController extends Controller
 {
@@ -125,5 +126,35 @@ class TenantPortalController extends Controller
         }
 
         return response()->json(Receipt::issueFor($payment)->toDisplayArray());
+    }
+
+        // GET /api/my/notifications: the latest 30, plus how many are unread
+    public function notifications(Request $request)
+    {
+        $tenantId = $request->user()->tenant_id;
+
+        if (!$tenantId) {
+            return response()->json(['data' => [], 'unread_count' => 0]);
+        }
+
+        return response()->json([
+            'data' => TenantNotification::where('tenant_id', $tenantId)
+                ->orderByDesc('notification_id')
+                ->limit(30)
+                ->get(['notification_id', 'type', 'title', 'message', 'read_at', 'created_at']),
+            'unread_count' => TenantNotification::where('tenant_id', $tenantId)
+                ->whereNull('read_at')
+                ->count(),
+        ]);
+    }
+
+    // POST /api/my/notifications/read: marks all as read
+    public function markNotificationsRead(Request $request)
+    {
+        TenantNotification::where('tenant_id', $request->user()->tenant_id)
+            ->whereNull('read_at')
+            ->update(['read_at' => now()]);
+
+        return response()->json(['message' => 'Notifications marked as read.']);
     }
 }

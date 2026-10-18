@@ -38,7 +38,7 @@ class MonthlyBillingGenerator
             }
 
             try {
-                Billing::create([
+                $billing = Billing::create([
                     'tenant_id'      => $stall->tenant_id,
                     'stall_id'       => $stall->stall_id,
                     'billing_period' => $period,
@@ -48,6 +48,7 @@ class MonthlyBillingGenerator
                     'generated_date' => $now->toDateString(),
                     'status'         => 'Pending',
                 ]);
+                TenantNotifier::billIssued($billing);
                 $created++;
             } catch (UniqueConstraintViolationException $e) {
                 // Another request created this bill at the same moment

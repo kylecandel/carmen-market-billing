@@ -79,5 +79,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('receipts/{paymentId}', [TenantPortalController::class, 'receipt']);
         Route::post('checkout', [OnlinePaymentController::class, 'start']);
         Route::post('checkout/confirm', [OnlinePaymentController::class, 'confirmMine']);
+        Route::get('notifications', [TenantPortalController::class, 'notifications']);
+        Route::post('notifications/read', [TenantPortalController::class, 'markNotificationsRead']);
     });
 });

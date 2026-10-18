@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Services\MonthlyBillingGenerator;
+use App\Services\TenantNotifier;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -56,17 +58,24 @@ class Billing extends Model
         return $this->hasOne(Penalty::class, 'billing_id', 'billing_id');
     }
 
-    // Marks pending billings past their due date as Overdue, applies the penalty
-    // rate from Settings, and records each penalty in the penalties table.
-    // Skips billings whose payment was submitted on or before the due date
-    // and is still waiting for verification.
-    // Everything the system does on its own: this month's bills, then the overdue check
-    public static function runAutomation(): void
+    public function notifications()
     {
-        \App\Services\MonthlyBillingGenerator::ensureCurrentMonth();
-        static::markOverdue();
+        return $this->hasMany(TenantNotification::class, 'billing_id', 'billing_id');
     }
 
+    // Everything the system does on its own: this month's bills, the overdue check,
+    // and reminders for bills due soon
+    public static function runAutomation(): void
+    {
+        MonthlyBillingGenerator::ensureCurrentMonth();
+        static::markOverdue();
+        TenantNotifier::sendDueReminders();
+    }
+
+    // Marks pending billings past their due date as Overdue, applies the penalty rate
+    // from Settings, records each penalty, and notifies the tenant.
+    // Skips billings whose payment was submitted on or before the due date
+    // and is still waiting for verification.
     public static function markOverdue(): int
     {
         $rate = max(0, min(100, (float) Setting::read('penalty_rate'))) / 100;
@@ -91,7 +100,7 @@ class Billing extends Model
 
             $today = Carbon::today();
 
-            static::whereIn('billing_id', $ids)->get()->each(function ($billing) use ($today) {
+            static::with('stall')->whereIn('billing_id', $ids)->get()->each(function ($billing) use ($today) {
                 Penalty::updateOrCreate(
                     ['billing_id' => $billing->billing_id],
                     [
@@ -100,6 +109,8 @@ class Billing extends Model
                         'status'         => 'Unpaid',
                     ]
                 );
+
+                TenantNotifier::billOverdue($billing);
             });
         });
 
@@ -111,7 +122,12 @@ class Billing extends Model
     public function syncStatus(): void
     {
         if ($this->payments()->where('status', 'Verified')->exists()) {
+            $wasPaid = $this->status === 'Paid';
             $this->update(['status' => 'Paid']);
+
+            if (!$wasPaid) {
+                TenantNotifier::billPaid($this);
+            }
         } else {
             if ($this->status === 'Paid') {
                 // Its verified payment was rejected, so it's unpaid again

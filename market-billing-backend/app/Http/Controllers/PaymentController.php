@@ -9,6 +9,7 @@ use App\Models\Receipt;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use App\Services\TenantNotifier;
 
 class PaymentController extends Controller
 {
@@ -93,45 +94,52 @@ class PaymentController extends Controller
     }
 
     // PUT /api/payments/{id}: verify, reject, or correct a payment
-    public function update(Request $request, $id)
-    {
-        $payment = Payment::with('billing')->findOrFail($id);
+    // PUT /api/payments/{id}: verify, reject, or correct a payment
+public function update(Request $request, $id)
+{
+    $payment = Payment::with('billing')->findOrFail($id);
+    $oldStatus = $payment->status;
 
-        $validated = $request->validate([
-            'amount_paid'      => 'sometimes|numeric|min:0.01',
-            'payment_method'   => 'sometimes|in:Cash,GCash,Maya,Bank Transfer',
-            'reference_number' => 'nullable|string|max:100|unique:payments,reference_number,' . $payment->payment_id . ',payment_id',
-            'status'           => 'sometimes|in:Pending,Verified,Failed',
-        ], [
-            'reference_number.unique' => 'This reference number has already been recorded.',
-        ]);
+    $validated = $request->validate([
+        'amount_paid'      => 'sometimes|numeric|min:0.01',
+        'payment_method'   => 'sometimes|in:Cash,GCash,Maya,Bank Transfer',
+        'reference_number' => 'nullable|string|max:100|unique:payments,reference_number,' . $payment->payment_id . ',payment_id',
+        'status'           => 'sometimes|in:Pending,Verified,Failed',
+    ], [
+        'reference_number.unique' => 'This reference number has already been recorded.',
+    ]);
 
-        $newStatus = $validated['status'] ?? $payment->status;
+    $newStatus = $validated['status'] ?? $oldStatus;
 
-        // Block verifying a second payment for a billing that's already paid
-        if ($newStatus === 'Verified' && $payment->status !== 'Verified') {
-            $alreadyPaid = $payment->billing->payments()
-                ->where('status', 'Verified')
-                ->where('payment_id', '!=', $payment->payment_id)
-                ->exists();
+    // Block verifying a second payment for a billing that's already paid
+    if ($newStatus === 'Verified' && $oldStatus !== 'Verified') {
+        $alreadyPaid = $payment->billing->payments()
+            ->where('status', 'Verified')
+            ->where('payment_id', '!=', $payment->payment_id)
+            ->exists();
 
-            if ($alreadyPaid) {
-                return response()->json(['message' => 'This billing has already been paid by another payment.'], 422);
-            }
+        if ($alreadyPaid) {
+            return response()->json(['message' => 'This billing has already been paid by another payment.'], 422);
         }
-
-        // Record who verified or rejected it
-        if ($newStatus !== $payment->status) {
-            $validated['processed_by'] = $request->user()->user_id;
-        }
-
-        DB::transaction(function () use ($payment, $validated) {
-            $payment->update($validated);
-            $payment->billing->syncStatus();
-        });
-
-        return new PaymentResource($payment->fresh(self::RELATIONS));
     }
+
+    // Record who verified or rejected it
+    if ($newStatus !== $oldStatus) {
+        $validated['processed_by'] = $request->user()->user_id;
+    }
+
+    DB::transaction(function () use ($payment, $validated) {
+        $payment->update($validated);
+        $payment->billing->syncStatus();
+    });
+
+    // Let the tenant know their payment was rejected
+    if ($newStatus === 'Failed' && $oldStatus !== 'Failed') {
+        TenantNotifier::paymentRejected($payment->fresh('billing'));
+    }
+
+    return new PaymentResource($payment->fresh(self::RELATIONS));
+}
 
     // DELETE /api/payments/{id}: only unverified payments without a receipt
     public function destroy($id)
